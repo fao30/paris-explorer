@@ -9,8 +9,8 @@ const OUT = 'public/zones';
 const CACHE = '.next/cache/osm';
 const VERSION = 2;
 const ENDPOINTS = [
-  'https://overpass.private.coffee/api/interpreter',
   'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
 ];
 const UA = 'ParisExplorer/1.0 (FAO Tour game; halo@faotour.com)';
