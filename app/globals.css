@@ -1,0 +1,2 @@
+html, body { margin: 0; height: 100%; background: #2b3d78; overflow: hidden; }
+.game { position: fixed; inset: 0; }

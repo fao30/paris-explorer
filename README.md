@@ -1,0 +1,45 @@
+# Paris Explorer (Next.js + three.js)
+
+Game 3D jelajah Paris dengan karakter explorer. Pemain jalan dari Menara Eiffel ke Arc de Triomphe, Champs-Élysées, Place de la Concorde, Louvre, Notre-Dame dan Sacré-Cœur, dan mengumpulkan 7 stamp paspor.
+
+## Menjalankan
+
+```bash
+npm install
+npm run dev
+```
+
+Buka http://localhost:3000
+
+Untuk produksi: `npm run build` lalu `npm start`, atau deploy langsung ke Vercel.
+
+## Kontrol
+
+- WASD / panah: jalan (A kiri, D kanan, relatif ke kamera)
+- Shift atau tombol "Lari": lari
+- Drag mouse: putar kamera, scroll: zoom
+- N atau tombol waktu: ganti Siang / Senja / Malam
+- HP: joystick kiri bawah untuk jalan, geser layar untuk putar kamera
+
+## Struktur
+
+```
+app/page.js              halaman utama
+components/ParisGame.jsx komponen client yang memuat game
+lib/game.js              seluruh logika game (three.js murni)
+public/models/           explorer.glb, lamp.glb, bench.glb
+```
+
+## Tentang model 3D
+
+File GLB dari Meshy sudah dioptimasi supaya ringan di web:
+
+- explorer.glb: 684 ribu segitiga dikurangi jadi sekitar 92 ribu, ukuran 12 MB jadi 1,8 MB. Model aslinya tidak punya tekstur, jadi warnanya (topi oranye, baju teal, celana khaki, ransel cokelat) diberikan per area.
+- lamp.glb: tekstur diperkecil, 7,6 MB jadi 0,5 MB.
+- bench.glb: 437 ribu segitiga jadi sekitar 54 ribu, 23 MB jadi 1,9 MB.
+
+Karakter belum punya rig/tulang, jadi animasi jalannya berupa goyangan dan lompatan kecil. Kalau model di-rig dulu (misalnya lewat Meshy Animate atau Mixamo) dan diekspor dengan animasi "walk" dan "idle", game bisa diubah untuk memutar animasi aslinya lewat THREE.AnimationMixer.
+
+## Menambah landmark
+
+Tambah satu objek di array `LANDMARKS` di `lib/game.js` (nama, posisi x/z, radius, fakta, tips), lalu bangun bentuknya di bagian `---------- landmarks ----------`.
