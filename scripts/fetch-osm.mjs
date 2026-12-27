@@ -8,6 +8,8 @@ import { ZONES, CITIES, DATA_RADIUS, LANDMARK_MODELS, toLocal } from '../lib/zon
 const OUT = 'public/zones';
 const CACHE = '.next/cache/osm';
 const VERSION = 5;
+// tapak model buatan (persegi panjang berputar rot, sumbu +z model): bagian gedung OSM di dalamnya dibuang
+const inRect = (m, x, y) => { if (!m.rect) return false; const dx = x - m.p[0], dz = y - m.p[1], c = Math.cos(m.rot), s = Math.sin(m.rot); return Math.abs(dx * c - dz * s) < m.rect[0] && Math.abs(dx * s + dz * c) < m.rect[1]; };
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
@@ -168,7 +170,7 @@ function convert(elements, z) {
         const outer = project(poly.outer, z);
         if (outer.length < 8 || !nearAny(outer, R) || area(outer) < (isPart ? 0.3 : 12)) continue;
         const [cx, cy] = centroid(outer);
-        if (models.some(m => (m.clear && Math.hypot(cx - m.p[0], cy - m.p[1]) < m.clear) || (m.names && m.names.test(name) && Math.hypot(cx - m.p[0], cy - m.p[1]) < 200))) continue;
+        if (models.some(m => (m.clear && Math.hypot(cx - m.p[0], cy - m.p[1]) < m.clear) || inRect(m, cx, cy) || (m.names && m.names.test(name) && Math.hypot(cx - m.p[0], cy - m.p[1]) < 200))) continue;
         const holes = poly.inners.map(r => project(r, z)).filter(h => h.length >= 8);
         (isPart ? partList : bldList).push({ rec, outer, holes, cx, cy });
       }
