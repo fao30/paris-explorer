@@ -3,11 +3,11 @@
 // Kalau server Overpass sedang sibuk, dipakai salinan dari build sebelumnya (.next/cache/osm), dan build tetap jalan.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { ZONES, DATA_RADIUS, LANDMARK_MODELS, toLocal } from '../lib/zones.mjs';
+import { ZONES, CITIES, DATA_RADIUS, LANDMARK_MODELS, toLocal } from '../lib/zones.mjs';
 
 const OUT = 'public/zones';
 const CACHE = '.next/cache/osm';
-const VERSION = 3;
+const VERSION = 4;
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
@@ -19,7 +19,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function query(z) {
   const a = `(around:${DATA_RADIUS},${z.lat},${z.lon})`, w = `(around:${DATA_RADIUS + 400},${z.lat},${z.lon})`;
   return `[out:json][timeout:180];(
-way["building"]${a};relation["building"]${a};
+way["building"]${a};relation["building"]${a};${CITIES.find(c => c.id === z.city)?.parts ? `way["building:part"]${a};relation["building:part"]${a};` : ''}
 way["highway"]${a};
 way["natural"="water"]${w};relation["natural"="water"]${w};
 way["leisure"~"^(park|garden|pitch|playground)$"]${a};relation["leisure"~"^(park|garden)$"]${a};
@@ -115,11 +115,32 @@ function buildingHeight(t) {
   return Math.max(3, Math.min(H, 120));
 }
 
+const ROOF = { flat: 0, skillion: 0, pyramidal: 1, cone: 1, dome: 2, onion: 3, gabled: 4, hipped: 4, 'half-hipped': 4, gambrel: 4, mansard: 4, saltbox: 4, apse_gabled: 4, round: 4, side_hipped: 4 };
+const NOWIN = new Set(['church', 'cathedral', 'chapel', 'monument', 'tower', 'kiosk', 'garage', 'roof', 'shed', 'hut', 'bunker']);
+// [minH, puncak dinding, bentuk atap, tinggi atap (-1 = otomatis), warna dinding, warna atap, berjendela]
+function record(t, isPart) {
+  const num = v => { const f = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(f) ? f : NaN; };
+  let minH = num(t.min_height); if (!isFinite(minH)) { const ml = num(t['building:min_level']); minH = isFinite(ml) ? ml * 3.2 : 0; }
+  const lv = num(t['building:levels']), rl = num(t['roof:levels']);
+  const shape = ROOF[t['roof:shape']] ?? 0;
+  let roofH = num(t['roof:height']); if (!isFinite(roofH) && isFinite(rl)) roofH = rl * 2.8;
+  let H = num(t.height);
+  if (!isFinite(H) || H < 2) {
+    if (isFinite(lv)) H = minH + lv * 3.2 + 1.2 + (shape && isFinite(roofH) ? roofH : 0);
+    else if (!isPart) H = buildingHeight(t);
+    else H = minH + 4;
+  }
+  let wallTop = H - (shape && isFinite(roofH) ? roofH : 0);
+  if (wallTop < minH + 0.2) wallTop = minH + 0.2;
+  const win = t.window === 'no' || NOWIN.has(t.building) || (isPart && !isFinite(lv)) ? 0 : 1;
+  return [r1(minH), r1(Math.min(wallTop, 400)), shape, isFinite(roofH) ? r1(roofH) : -1, t['building:colour'] || t.colour || '', t['roof:colour'] || '', win];
+}
+
 function convert(elements, z) {
   const R = DATA_RADIUS + 50;
   const models = LANDMARK_MODELS.map(m => ({ ...m, p: toLocal(m.lat, m.lon, z.lat, z.lon) }));
   const out = { v: VERSION, id: z.id, R: DATA_RADIUS, buildings: [], roads: [], bridges: [], plazas: [], water: [], parks: [], lamps: [], benches: [], trees: [], crossings: [] };
-  const seenBuilding = new Set();
+  const seenBuilding = new Set(), usesParts = !!CITIES.find(c => c.id === z.city)?.parts, partList = [], bldList = [];
   for (const e of elements) {
     const t = e.tags || {};
     if (e.type === 'node') {
@@ -135,18 +156,21 @@ function convert(elements, z) {
       if (arr) arr.push(r1(x), r1(y));
       continue;
     }
-    if (t.building && t.building !== 'no') {
-      if (t.location === 'underground' || parseFloat(t.layer) < 0 || t.building === 'roof' || t['building:part']) continue;
+    const isPart = t['building:part'] && t['building:part'] !== 'no' && usesParts;
+    if ((t.building && t.building !== 'no') || isPart) {
+      if (t.location === 'underground' || parseFloat(t.layer) < 0) continue;
+      if (!isPart && (t.building === 'roof' || (t['building:part'] && !t.building))) continue;
+      if (!isPart && t['building:part'] && t['building:part'] !== 'no' && !usesParts) { /* outline yang juga part: pakai sebagai gedung biasa */ }
       if (seenBuilding.has(e.type + e.id)) continue; seenBuilding.add(e.type + e.id);
       const name = t.name || '';
-      const H = buildingHeight(t);
+      const rec = record(t, isPart);
       for (const poly of polysOf(e)) {
         const outer = project(poly.outer, z);
-        if (outer.length < 8 || !nearAny(outer, R) || area(outer) < 12) continue;
+        if (outer.length < 8 || !nearAny(outer, R) || area(outer) < (isPart ? 0.3 : 12)) continue;
         const [cx, cy] = centroid(outer);
         if (models.some(m => (m.clear && Math.hypot(cx - m.p[0], cy - m.p[1]) < m.clear) || (m.names && m.names.test(name) && Math.hypot(cx - m.p[0], cy - m.p[1]) < 200))) continue;
         const holes = poly.inners.map(r => project(r, z)).filter(h => h.length >= 8);
-        out.buildings.push([r1(H), outer, ...holes]);
+        (isPart ? partList : bldList).push({ rec, outer, holes, cx, cy });
       }
       continue;
     }
@@ -176,6 +200,23 @@ function convert(elements, z) {
       }
     }
   }
+  // gedung yang punya potongan 3D di dalamnya tidak digambar (diganti potongannya)
+  const grid = new Map(), C = 20;
+  for (const p of partList) { const k = Math.floor(p.cx / C) * 100000 + Math.floor(p.cy / C); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(p); }
+  const inside = (x, y, r) => { let o = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const xi = r[i], yi = r[i + 1], xj = r[j], yj = r[j + 1]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) o = !o; } return o; };
+  for (const b of bldList) {
+    let has = false;
+    if (partList.length) {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let i = 0; i < b.outer.length; i += 2) { x0 = Math.min(x0, b.outer[i]); x1 = Math.max(x1, b.outer[i]); y0 = Math.min(y0, b.outer[i + 1]); y1 = Math.max(y1, b.outer[i + 1]); }
+      for (let a = Math.floor(x0 / C); a <= Math.floor(x1 / C) && !has; a++) for (let c = Math.floor(y0 / C); c <= Math.floor(y1 / C) && !has; c++) {
+        for (const p of grid.get(a * 100000 + c) || []) if (inside(p.cx, p.cy, b.outer)) { has = true; break; }
+      }
+    }
+    if (!has) out.buildings.push([...b.rec, b.outer, ...b.holes]);
+  }
+  for (const p of partList) out.buildings.push([...p.rec, p.outer, ...p.holes]);
+  out.parts = partList.length;
   return out;
 }
 

@@ -1,5 +1,7 @@
 # Paris Explorer (Next.js + three.js)
 
+Sekarang juga ada Moskow: Lapangan Merah dengan Katedral St. Basil, Kremlin, Museum Sejarah, GUM dan Jalan Nikolskaya, dibangun dari potongan bangunan 3D OpenStreetMap (tinggi, warna, kubah bawang, atap limas).
+
 Game 3D jelajah Paris dengan karakter explorer. Ada 7 tempat wisata: Menara Eiffel, Arc de Triomphe, Champs-Élysées, Place de la Concorde, Louvre, Notre-Dame dan Sacré-Cœur. Setiap tempat adalah area jalan-jalan radius 1 km dengan denah jalan, sungai dan gedung asli dari OpenStreetMap (skala 1:1). Pindah tempat lewat tombol Teleport (atau tombol T), dan kumpulkan 7 stamp paspor.
 
 ## Data peta
@@ -47,8 +49,8 @@ File GLB dari Meshy sudah dioptimasi supaya ringan di web:
 - lamp.glb: tekstur diperkecil, 7,6 MB jadi 0,5 MB.
 - bench.glb: 437 ribu segitiga jadi sekitar 54 ribu, 23 MB jadi 1,9 MB.
 
-Karakter belum punya rig/tulang, jadi animasi jalannya berupa goyangan dan lompatan kecil. Kalau model di-rig dulu (misalnya lewat Meshy Animate atau Mixamo) dan diekspor dengan animasi "walk" dan "idle", game bisa diubah untuk memutar animasi aslinya lewat THREE.AnimationMixer.
+Model karakter dari Meshy belum punya tulang, jadi game memasang rig otomatis (pinggul, dada, paha, betis, lengan) dan menggerakkan kaki serta tangan secara prosedural saat jalan dan lari. Kalau model di-rig dulu (misalnya lewat Meshy Animate atau Mixamo) dan diekspor dengan animasi "walk" dan "idle", game bisa diubah untuk memutar animasi aslinya lewat THREE.AnimationMixer.
 
 ## Menambah tempat wisata
 
-Tambah satu objek di `ZONES` di `lib/zones.mjs` (nama, lat/lon, titik muncul, fakta, tips), lalu build ulang. Data petanya diambil otomatis. Kalau tempat itu butuh model 3D khusus, tambahkan di `LANDMARK_MODELS` dan buat bentuknya di `MODEL` di `lib/game.js`.
+Tambah satu objek di `ZONES` di `lib/zones.mjs` (dengan `city`; kota baru ditambahkan di `CITIES`) (nama, lat/lon, titik muncul, fakta, tips), lalu build ulang. Data petanya diambil otomatis. Kalau tempat itu butuh model 3D khusus, tambahkan di `LANDMARK_MODELS` dan buat bentuknya di `MODEL` di `lib/game.js`.
