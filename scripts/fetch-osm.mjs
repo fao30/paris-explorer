@@ -7,7 +7,7 @@ import { ZONES, CITIES, DATA_RADIUS, LANDMARK_MODELS, toLocal } from '../lib/zon
 
 const OUT = 'public/zones';
 const CACHE = '.next/cache/osm';
-const VERSION = 4;
+const VERSION = 5;
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
@@ -20,7 +20,7 @@ function query(z) {
   const a = `(around:${DATA_RADIUS},${z.lat},${z.lon})`, w = `(around:${DATA_RADIUS + 400},${z.lat},${z.lon})`;
   return `[out:json][timeout:180];(
 way["building"]${a};relation["building"]${a};${CITIES.find(c => c.id === z.city)?.parts ? `way["building:part"]${a};relation["building:part"]${a};` : ''}
-way["highway"]${a};
+way["highway"]${a};relation["highway"="pedestrian"]${a};
 way["natural"="water"]${w};relation["natural"="water"]${w};
 way["leisure"~"^(park|garden|pitch|playground)$"]${a};relation["leisure"~"^(park|garden)$"]${a};
 way["landuse"~"^(grass|village_green|recreation_ground|flowerbed)$"]${a};
@@ -139,7 +139,7 @@ function record(t, isPart) {
 function convert(elements, z) {
   const R = DATA_RADIUS + 50;
   const models = LANDMARK_MODELS.map(m => ({ ...m, p: toLocal(m.lat, m.lon, z.lat, z.lon) }));
-  const out = { v: VERSION, id: z.id, R: DATA_RADIUS, buildings: [], roads: [], bridges: [], plazas: [], water: [], parks: [], lamps: [], benches: [], trees: [], crossings: [] };
+  const out = { v: VERSION, id: z.id, R: DATA_RADIUS, buildings: [], roads: [], bridges: [], plazas: [], peds: [], water: [], parks: [], lamps: [], benches: [], trees: [], crossings: [] };
   const seenBuilding = new Set(), usesParts = !!CITIES.find(c => c.id === z.city)?.parts, partList = [], bldList = [];
   for (const e of elements) {
     const t = e.tags || {};
@@ -178,13 +178,14 @@ function convert(elements, z) {
       if (t.tunnel && t.tunnel !== 'no') continue;
       if (parseFloat(t.layer) < 0 || t.location === 'underground' || t.indoor === 'yes') continue;
       const hw = t.highway;
-      if (t.area === 'yes' && closed(e.geometry)) { const g = project(e.geometry, z); if (nearAny(g, R)) out.plazas.push([g]); continue; }
+      if (t.area === 'yes' && closed(e.geometry)) { const g = project(e.geometry, z); if (nearAny(g, R)) ((hw === 'pedestrian' || hw === 'footway') ? out.peds : out.plazas).push([g]); continue; }
       let w = ROAD_W[hw] ?? (CAR.has(hw) ? 9 : 0);
       if (!w) continue;
       const lanes = parseFloat(t.lanes); if (CAR.has(hw) && isFinite(lanes)) w = Math.max(w, lanes * 3.3);
       const g = project(e.geometry, z);
       if (g.length < 4 || !nearAny(g, R)) continue;
-      const kind = CAR.has(hw) ? 0 : hw === 'steps' ? 2 : 1;
+      const kind = CAR.has(hw) ? 0 : hw === 'steps' ? 2 : (t.footway === 'sidewalk' ? 3 : 1);
+      if (kind === 3) w = Math.max(w, 3.6);
       out.roads.push([kind, w, g]);
       if (t.bridge && t.bridge !== 'no') out.bridges.push([Math.max(w, CAR.has(hw) ? w + 6 : w + 1), g]);
       continue;
@@ -192,6 +193,7 @@ function convert(elements, z) {
     const isWater = t.natural === 'water';
     const isPark = /^(park|garden|pitch|playground)$/.test(t.leisure || '') || /^(grass|village_green|recreation_ground|flowerbed)$/.test(t.landuse || '');
     const isSquare = t.place === 'square';
+    if (t.highway === 'pedestrian' && e.type === 'relation') { for (const poly of polysOf(e)) { const rings = [project(poly.outer, z), ...poly.inners.map(r => project(r, z))].filter(r => r.length >= 8); if (rings.length && nearAny(rings[0], R)) out.peds.push(rings); } continue; }
     if (isWater || isPark || isSquare) {
       for (const poly of polysOf(e)) {
         const rings = [project(poly.outer, z), ...poly.inners.map(r => project(r, z))].filter(r => r.length >= 8);
