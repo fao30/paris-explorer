@@ -10,7 +10,7 @@ export default function ParisGame() {
     // three.js hanya jalan di browser, jadi modul game dimuat di sini
     import('../lib/game.js').then(({ startGame }) => {
       if (cancelled || !ref.current) return;
-      game = startGame(ref.current, { assetBase: '/models/' });
+      game = startGame(ref.current, { assetBase: '/models/', dataBase: '/zones/' });
     });
     return () => {
       cancelled = true;
