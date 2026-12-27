@@ -7,7 +7,7 @@ import { ZONES, DATA_RADIUS, LANDMARK_MODELS, toLocal } from '../lib/zones.mjs';
 
 const OUT = 'public/zones';
 const CACHE = '.next/cache/osm';
-const VERSION = 2;
+const VERSION = 3;
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
@@ -26,6 +26,7 @@ way["leisure"~"^(park|garden|pitch|playground)$"]${a};relation["leisure"~"^(park
 way["landuse"~"^(grass|village_green|recreation_ground|flowerbed)$"]${a};
 way["place"="square"]${a};
 node["highway"="street_lamp"]${a};node["amenity"="bench"]${a};node["natural"="tree"]${a};
+node["highway"="crossing"]${a};
 );out geom;`;
 }
 
@@ -117,13 +118,19 @@ function buildingHeight(t) {
 function convert(elements, z) {
   const R = DATA_RADIUS + 50;
   const models = LANDMARK_MODELS.map(m => ({ ...m, p: toLocal(m.lat, m.lon, z.lat, z.lon) }));
-  const out = { v: VERSION, id: z.id, R: DATA_RADIUS, buildings: [], roads: [], bridges: [], plazas: [], water: [], parks: [], lamps: [], benches: [], trees: [] };
+  const out = { v: VERSION, id: z.id, R: DATA_RADIUS, buildings: [], roads: [], bridges: [], plazas: [], water: [], parks: [], lamps: [], benches: [], trees: [], crossings: [] };
   const seenBuilding = new Set();
   for (const e of elements) {
     const t = e.tags || {};
     if (e.type === 'node') {
       const [x, y] = toLocal(e.lat, e.lon, z.lat, z.lon);
       if (Math.hypot(x, y) > R) continue;
+      if (t.highway === 'crossing') { // 1 = berlampu, 0 = zebra cross tanpa lampu
+        const c = t.crossing || '', sig = c === 'traffic_signals' || t['crossing:signals'] === 'yes' || t['crossing:signals'] === 'separate';
+        const zebra = /^(marked|zebra|uncontrolled)$/.test(c) || t.crossing_ref === 'zebra' || t['crossing:markings'] && t['crossing:markings'] !== 'no';
+        if (sig || zebra) out.crossings.push(r1(x), r1(y), sig ? 1 : 0);
+        continue;
+      }
       const arr = t.highway === 'street_lamp' ? out.lamps : t.amenity === 'bench' ? out.benches : t.natural === 'tree' ? out.trees : null;
       if (arr) arr.push(r1(x), r1(y));
       continue;
@@ -184,7 +191,7 @@ async function main() {
       const data = convert(els, z);
       const s = JSON.stringify(data);
       await fs.writeFile(file, s); await fs.writeFile(cache, s);
-      console.log(`  ${z.id}: ${data.buildings.length} gedung, ${data.roads.length} jalan, ${data.bridges.length} jembatan, ${data.water.length} air, ${data.lamps.length / 2} lampu, ${data.benches.length / 2} kursi, ${data.trees.length / 2} pohon, ${(s.length / 1e6).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(0)} dtk`);
+      console.log(`  ${z.id}: ${data.buildings.length} gedung, ${data.roads.length} jalan, ${data.bridges.length} jembatan, ${data.water.length} air, ${data.lamps.length / 2} lampu, ${data.benches.length / 2} kursi, ${data.trees.length / 2} pohon, ${data.crossings.length / 3} penyeberangan, ${(s.length / 1e6).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(0)} dtk`);
       index.push({ id: z.id, ok: true, fresh: true });
     } else {
       try {
